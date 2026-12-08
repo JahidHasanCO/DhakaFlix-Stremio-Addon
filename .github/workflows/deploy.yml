@@ -84,5 +84,16 @@ jobs:
             echo "::error::$url answered HTTP $code"
             exit 1
           fi
+          # The landing page must come from the addon, not a static project file.
+          ctype=$(curl -s -o /dev/null -w '%{content_type}' "https://$domain/")
+          case "$ctype" in
+            text/html*) ;;
+            *) echo "::error::https://$domain/ served '$ctype' instead of the install page"; exit 1 ;;
+          esac
+          leak=$(curl -s -o /dev/null -w '%{http_code}' "https://$domain/data/index.json.gz")
+          if [ "$leak" = 200 ]; then
+            echo "::error::Project files are publicly downloadable (data/index.json.gz)"
+            exit 1
+          fi
           echo "Install in Stremio: $url"
           echo "### Install in Stremio: $url" >> "$GITHUB_STEP_SUMMARY"
