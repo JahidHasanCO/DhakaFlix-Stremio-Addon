@@ -7,38 +7,37 @@ A Stremio addon for every DhakaFlix (BDIX) video section:
 
 Works only on an internet connection that can reach DhakaFlix (172.16.50.x). Video plays straight from the DhakaFlix servers; this addon only tells Stremio where the files are.
 
-## Run it
+## Install
 
-Needs Node.js 18 or newer.
+Paste this address in Stremio (**Addons → search box → Install**) on any device:
+
+```
+https://dhakaflix-five.vercel.app/manifest.json
+```
+
+Or open [dhakaflix-five.vercel.app](https://dhakaflix-five.vercel.app) and press **Install**.
+
+- The device must be on an internet connection with DhakaFlix access, because video plays straight from 172.16.50.x.
+- Use the Stremio apps (desktop, Android, TV). Stremio Web (web.stremio.com) can't play these streams: browsers block plain-http video on an HTTPS page.
+- The catalog is as fresh as the last `npm run publish-index` (see [Deploy](#deploy-free-to-vercel-fixed-https-address-no-computer-needed-while-watching)).
+
+## Run it on your own computer
+
+Needs Node.js 20 or newer.
 
 ```bash
 npm install
 npm start
 ```
 
-The first start builds the index of all DhakaFlix files (about 20 seconds). After that it starts instantly from `data/index.json.gz` and re-indexes every 6 hours while running.
+The first start builds the index of all DhakaFlix files (about 20 seconds). After that it starts instantly from `data/index.json.gz` and re-indexes every 6 hours while running. Install `http://127.0.0.1:7010/manifest.json` in Stremio on the same computer (or open `http://127.0.0.1:7010/` for an Install button).
 
-## Install in Stremio
-
-| Device | Address |
-|---|---|
-| This computer (Stremio desktop) | `http://127.0.0.1:7010/manifest.json` |
-| Phone, tablet, TV | an HTTPS address from `npm run tunnel` (below) |
-
-In Stremio: **Addons → paste the address in the search box → Install**. Opening `http://127.0.0.1:7010/` in a browser also shows an Install button.
-
-### Phones and TVs
-
-Stremio only installs addons over HTTPS, except from `127.0.0.1` on the same machine. To use the addon on other devices, give it an HTTPS address with a free Cloudflare quick tunnel:
+Other devices need HTTPS. For a temporary address without deploying, use a Cloudflare quick tunnel; it changes every restart and your computer must stay on:
 
 ```bash
 brew install cloudflared   # once
 npm run tunnel
 ```
-
-It prints an address like `https://something.trycloudflare.com/manifest.json`; install that on each device. The device must also be on a DhakaFlix-capable connection, because video comes directly from 172.16.50.x. The quick-tunnel address changes every time the tunnel restarts, so keep it running or reinstall the new address. Your computer has to stay on while you watch.
-
-Stremio Web (web.stremio.com in a browser) can't play these streams, because browsers block plain-http video on an HTTPS page. Use the Stremio apps.
 
 ## Deploy free to Vercel (fixed HTTPS address, no computer needed while watching)
 
@@ -64,7 +63,7 @@ The first deploy creates a Vercel project named `dhakaflix`.
 | `npm run publish-index` (on DhakaFlix) | builds the index, uploads it to the `index` release, starts a deploy |
 | `git push` | tests run; if they pass, the code is deployed with the latest uploaded index |
 
-The workflow checks the live addon and prints the install address in its summary: `https://<project>.vercel.app/manifest.json`. The hosted copy serves the index it was deployed with until the next deploy. `api/index.js` is the Vercel entry point; `vercel.json` routes every path to it and ships `data/index.json.gz` with the function.
+The workflow checks the live addon and prints the install address in its summary. The production address is `https://dhakaflix-five.vercel.app/manifest.json`; it stays the same across deploys. The hosted copy serves the index it was deployed with until the next deploy. `api/index.js` is the Vercel entry point; `vercel.json` routes every path to it and ships `data/index.json.gz` with the function.
 
 ## Settings
 
