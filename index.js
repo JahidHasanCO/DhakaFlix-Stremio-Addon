@@ -3,10 +3,18 @@
 
 const os = require('os');
 const { spawn } = require('child_process');
-const { serveHTTP } = require('stremio-addon-sdk');
+const http = require('http');
 const { PORT, REFRESH_HOURS } = require('./src/config');
 const { Store } = require('./src/store');
-const { createAddon } = require('./src/addon');
+const { createHandler } = require('./src/http');
+
+function listen(store) {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer(createHandler(store));
+    server.once('error', reject);
+    server.listen(PORT, () => resolve(server));
+  });
+}
 
 const wantTunnel = process.argv.includes('--tunnel') || process.env.TUNNEL === '1';
 // A copy without DhakaFlix access (e.g. on a server) can serve a saved index without crawling.
@@ -53,9 +61,10 @@ async function main() {
   const ageH = () => ((Date.now() - store.builtAt) / 3600e3).toFixed(1);
 
   if (noCrawl) {
-    if (!loaded) throw new Error('No index found in data/. Deploy with "npm run deploy", which ships the index.');
-    console.log(`Serving deployed index: ${store.size} items, built ${ageH()}h ago (crawling disabled).`);
-    await serveHTTP(createAddon(store), { port: PORT });
+    if (!loaded) throw new Error('No index found in data/. Build one with "npm run index" on a DhakaFlix connection.');
+    console.log(`Serving saved index: ${store.size} items, built ${ageH()}h ago (crawling disabled).`);
+    await listen(store);
+    console.log(`Addon: http://127.0.0.1:${PORT}/manifest.json`);
     return;
   }
 
@@ -68,7 +77,7 @@ async function main() {
   }
   setInterval(() => store.refresh().catch((e) => console.error('Refresh failed:', e.message)), REFRESH_HOURS * 3600e3).unref();
 
-  await serveHTTP(createAddon(store), { port: PORT });
+  await listen(store);
 
   console.log('\nInstall in Stremio:');
   console.log(`  This computer:  http://127.0.0.1:${PORT}/manifest.json`);
