@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+'use strict';
+
+const os = require('os');
+const { spawn } = require('child_process');
+const { serveHTTP } = require('stremio-addon-sdk');
+const { PORT, REFRESH_HOURS } = require('./src/config');
+const { Store } = require('./src/store');
+const { createAddon } = require('./src/addon');
+
+const wantTunnel = process.argv.includes('--tunnel') || process.env.TUNNEL === '1';
+
+function lanAddresses() {
+  return Object.values(os.networkInterfaces())
+    .flat()
+    .filter((i) => i && i.family === 'IPv4' && !i.internal)
+    .map((i) => i.address);
+}
+
+// Phones and TVs only install addons over HTTPS. A Cloudflare quick tunnel
+// gives this machine a temporary https://*.trycloudflare.com address.
+function startTunnel() {
+  const proc = spawn('cloudflared', ['tunnel', '--no-autoupdate', '--url', `http://localhost:${PORT}`], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let shown = false;
+  const onData = (buf) => {
+    const m = buf.toString().match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+    if (m && !shown) {
+      shown = true;
+      console.log(`\n  Phones / TV (HTTPS):  ${m[0]}/manifest.json`);
+      console.log('  (this address changes every time the tunnel restarts)\n');
+    }
+  };
+  proc.stdout.on('data', onData);
+  proc.stderr.on('data', onData);
+  proc.on('error', (err) => {
+    if (err.code === 'ENOENT') {
+      console.log('\n  --tunnel needs cloudflared. Install it with:  brew install cloudflared\n');
+    } else {
+      console.log(`\n  Tunnel failed: ${err.message}\n`);
+    }
+  });
+  proc.on('exit', (code) => code && console.log(`  Tunnel stopped (exit ${code}).`));
+  process.on('exit', () => proc.kill());
+}
+
+async function main() {
+  const store = new Store();
+  const loaded = store.load();
+  if (!loaded || store.size === 0) {
+    console.log('First run: building the DhakaFlix index (about a minute)...');
+    await store.refresh();
+  } else {
+    const ageH = (Date.now() - store.builtAt) / 3600e3;
+    console.log(`Loaded index: ${store.size} items, built ${ageH.toFixed(1)}h ago.`);
+    if (ageH > REFRESH_HOURS) store.refresh().catch((e) => console.error('Refresh failed:', e.message));
+  }
+  setInterval(() => store.refresh().catch((e) => console.error('Refresh failed:', e.message)), REFRESH_HOURS * 3600e3).unref();
+
+  await serveHTTP(createAddon(store), { port: PORT });
+
+  console.log('\nInstall in Stremio:');
+  console.log(`  This computer:  http://127.0.0.1:${PORT}/manifest.json`);
+  for (const ip of lanAddresses()) console.log(`  Same network:   http://${ip}:${PORT}/manifest.json  (only where Stremio allows plain http)`);
+  if (wantTunnel) startTunnel();
+  else console.log('  Phones / TV:    run "npm run tunnel" for an HTTPS address');
+  console.log('');
+}
+
+process.on('SIGINT', () => process.exit(0));
+process.on('SIGTERM', () => process.exit(0));
+
+main().catch((err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`Port ${PORT} is already in use. Stop the other program or run with PORT=7020 npm start`);
+    process.exit(1);
+  }
+  console.error(err);
+  process.exit(1);
+});

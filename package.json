@@ -1,0 +1,19 @@
+{
+  "name": "dhakaflix-stremio",
+  "version": "1.0.0",
+  "description": "Stremio addon for every DhakaFlix (BDIX) video section: streams on Cinemeta titles plus DhakaFlix catalogs",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "start": "node index.js",
+    "tunnel": "node index.js --tunnel",
+    "index": "node scripts/build-index.js",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "stremio-addon-sdk": "^1.6.10"
+  }
+}
