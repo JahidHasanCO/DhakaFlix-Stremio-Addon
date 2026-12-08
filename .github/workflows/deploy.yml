@@ -1,0 +1,74 @@
+name: Test and deploy to Beamup
+run-name: Deploy to Beamup by @${{ github.actor }}
+
+# Deploys on every push to master/main, and when the Mac publishes a new index
+# (scripts/publish-index.js starts this workflow after uploading it).
+on:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+concurrency:
+  group: beamup-deploy
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # GitHub can't reach DhakaFlix, so the index is built on a DhakaFlix
+      # connection (npm run publish-index) and kept as an asset of the "index" release.
+      - name: Download the DhakaFlix index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p data
+          if ! gh release download index --pattern index.json.gz --dir data --clobber; then
+            echo "::error::No index yet. On a DhakaFlix connection run: npm run publish-index"
+            exit 1
+          fi
+          ls -la data
+
+      # A standalone commit of the code plus the index. It only goes to Beamup,
+      # never back to GitHub, so the index stays out of the repository history.
+      - name: Make the deploy commit
+        run: |
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git checkout --orphan beamup-deploy
+          git add --force data/index.json.gz
+          git commit -q -m "Deploy ${GITHUB_SHA::7} with the latest index"
+
+      - name: Deploy
+        uses: Stremio/beamup-deploy-action@76fe4d33120685ad4decc61ae8480fa7dbeb0a60 # v1.0.1
+        with:
+          ssh_private_key: ${{ secrets.BEAMUP_SSH_KEY }}
+          beamup_host: a.baby-beamup.club
+          username_github: ${{ github.repository_owner }}
+          project_name: dhakaflix
+
+      - name: Install address
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          hash=$(printf '%s\n' "$OWNER" | tr '[:upper:]' '[:lower:]' | shasum -a 256 | cut -c1-12)
+          url="https://${hash}-dhakaflix.baby-beamup.club/manifest.json"
+          echo "Install in Stremio: $url"
+          echo "### Install in Stremio: $url" >> "$GITHUB_STEP_SUMMARY"

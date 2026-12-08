@@ -9,6 +9,8 @@ const { Store } = require('./src/store');
 const { createAddon } = require('./src/addon');
 
 const wantTunnel = process.argv.includes('--tunnel') || process.env.TUNNEL === '1';
+// Hosted copies (Beamup) can't reach DhakaFlix: they only serve the index they were deployed with.
+const noCrawl = process.argv.includes('--no-crawl') || process.env.CRAWL === '0';
 
 function lanAddresses() {
   return Object.values(os.networkInterfaces())
@@ -47,14 +49,22 @@ function startTunnel() {
 
 async function main() {
   const store = new Store();
-  const loaded = store.load();
-  if (!loaded || store.size === 0) {
+  const loaded = store.load() && store.size > 0;
+  const ageH = () => ((Date.now() - store.builtAt) / 3600e3).toFixed(1);
+
+  if (noCrawl) {
+    if (!loaded) throw new Error('No index found in data/. Deploy with "npm run deploy", which ships the index.');
+    console.log(`Serving deployed index: ${store.size} items, built ${ageH()}h ago (crawling disabled).`);
+    await serveHTTP(createAddon(store), { port: PORT });
+    return;
+  }
+
+  if (!loaded) {
     console.log('First run: building the DhakaFlix index (about a minute)...');
     await store.refresh();
   } else {
-    const ageH = (Date.now() - store.builtAt) / 3600e3;
-    console.log(`Loaded index: ${store.size} items, built ${ageH.toFixed(1)}h ago.`);
-    if (ageH > REFRESH_HOURS) store.refresh().catch((e) => console.error('Refresh failed:', e.message));
+    console.log(`Loaded index: ${store.size} items, built ${ageH()}h ago.`);
+    if (Number(ageH()) > REFRESH_HOURS) store.refresh().catch((e) => console.error('Refresh failed:', e.message));
   }
   setInterval(() => store.refresh().catch((e) => console.error('Refresh failed:', e.message)), REFRESH_HOURS * 3600e3).unref();
 

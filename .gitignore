@@ -1,2 +1,4 @@
 node_modules/
 data/
+beamup.json
+.DS_Store

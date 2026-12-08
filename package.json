@@ -8,10 +8,12 @@
     "start": "node index.js",
     "tunnel": "node index.js --tunnel",
     "index": "node scripts/build-index.js",
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "deploy": "node scripts/deploy.js",
+    "publish-index": "node scripts/publish-index.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "dependencies": {
     "stremio-addon-sdk": "^1.6.10"
