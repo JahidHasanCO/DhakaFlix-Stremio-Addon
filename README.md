@@ -40,25 +40,22 @@ It prints an address like `https://something.trycloudflare.com/manifest.json`; i
 
 Stremio Web (web.stremio.com in a browser) can't play these streams, because browsers block plain-http video on an HTTPS page. Use the Stremio apps.
 
-## Deploy free to Beamup (fixed HTTPS address, no computer needed while watching)
+## Deploy free to Vercel (fixed HTTPS address, no computer needed while watching)
 
-[Beamup](https://github.com/Stremio/stremio-beamup) is Stremio's free addon host. Neither Beamup nor GitHub can reach DhakaFlix, so the index is built on your computer (on a DhakaFlix connection) and uploaded to a GitHub release; GitHub Actions then deploys the code plus that index. Devices still need a DhakaFlix connection to play.
+The addon runs as a serverless function on Vercel's free Hobby plan. Neither Vercel nor GitHub can reach DhakaFlix, so the index is built on your computer (on a DhakaFlix connection) and uploaded to a GitHub release; GitHub Actions then deploys the code plus that index. Devices still need a DhakaFlix connection to play.
 
 ```
 your Mac (DhakaFlix) --npm run publish-index--> GitHub release "index"
-git push / new index --> GitHub Actions: test, then deploy code + index --> Beamup (HTTPS)
+git push / new index --> GitHub Actions: test, then deploy code + index --> Vercel (HTTPS)
 ```
 
 ### One-time setup
 
-1. **Push this repo to GitHub** (private is fine).
-2. **Deploy key.** Make a key just for deploying, with no passphrase:
-   ```bash
-   ssh-keygen -t ed25519 -N "" -C beamup-dhakaflix -f ~/.ssh/beamup_dhakaflix
-   ```
-   - Public half (`~/.ssh/beamup_dhakaflix.pub`): GitHub → Settings → SSH and GPG keys → New SSH key. Beamup trusts the keys on your GitHub account.
-   - Private half (`~/.ssh/beamup_dhakaflix`): the repo → Settings → Secrets and variables → Actions → New repository secret, named `BEAMUP_SSH_KEY`.
-3. **GitHub CLI** for uploading the index: `brew install gh && gh auth login`.
+1. A free [Vercel](https://vercel.com) account (sign in with GitHub).
+2. A Vercel token: Vercel → Account Settings → Tokens → Create. Save it as a repository secret: the repo → Settings → Secrets and variables → Actions → New repository secret, named `VERCEL_TOKEN` (or `gh secret set VERCEL_TOKEN`).
+3. GitHub CLI for uploading the index: `brew install gh && gh auth login`.
+
+The first deploy creates a Vercel project named `dhakaflix`.
 
 ### Updating
 
@@ -67,9 +64,7 @@ git push / new index --> GitHub Actions: test, then deploy code + index --> Beam
 | `npm run publish-index` (on DhakaFlix) | builds the index, uploads it to the `index` release, starts a deploy |
 | `git push` | tests run; if they pass, the code is deployed with the latest uploaded index |
 
-The workflow prints the install address in its summary: `https://<id>-dhakaflix.baby-beamup.club/manifest.json`. The hosted copy runs with `--no-crawl` (see `Procfile`) and serves the index it was deployed with until the next deploy.
-
-Without GitHub, `npm run deploy` does the same from your computer (after `npx beamup-cli config a.baby-beamup.club <github-username>` and `npx beamup-cli init dhakaflix`); it pushes your last commit plus a fresh index.
+The workflow checks the live addon and prints the install address in its summary: `https://<project>.vercel.app/manifest.json`. The hosted copy serves the index it was deployed with until the next deploy. `api/index.js` is the Vercel entry point; `vercel.json` routes every path to it and ships `data/index.json.gz` with the function.
 
 ## Settings
 

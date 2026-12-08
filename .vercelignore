@@ -1,0 +1,12 @@
+# Uploaded by the deploy: the code and data/index.json.gz (data/ is in
+# .gitignore, but must reach Vercel, so this file lists exclusions explicitly).
+node_modules
+.git
+.github
+.vercel
+test
+scripts
+*.md
+.DS_Store
+beamup.json
+data/*.tmp

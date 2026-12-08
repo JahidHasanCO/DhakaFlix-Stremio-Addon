@@ -9,7 +9,6 @@
     "tunnel": "node index.js --tunnel",
     "index": "node scripts/build-index.js",
     "test": "node --test",
-    "deploy": "node scripts/deploy.js",
     "publish-index": "node scripts/publish-index.js"
   },
   "engines": {

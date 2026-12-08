@@ -1,5 +1,5 @@
-name: Test and deploy to Beamup
-run-name: Deploy to Beamup by @${{ github.actor }}
+name: Test and deploy to Vercel
+run-name: Deploy to Vercel by @${{ github.actor }}
 
 # Deploys on every push to master/main, and when the Mac publishes a new index
 # (scripts/publish-index.js starts this workflow after uploading it).
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: beamup-deploy
+  group: vercel-deploy
   cancel-in-progress: true
 
 permissions:
@@ -30,8 +30,21 @@ jobs:
   deploy:
     needs: test
     runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_PROJECT: dhakaflix
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Check the Vercel token
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Add the VERCEL_TOKEN repository secret (Vercel → Account Settings → Tokens)"
+            exit 1
+          fi
 
       # GitHub can't reach DhakaFlix, so the index is built on a DhakaFlix
       # connection (npm run publish-index) and kept as an asset of the "index" release.
@@ -46,29 +59,30 @@ jobs:
           fi
           ls -la data
 
-      # A standalone commit of the code plus the index. It only goes to Beamup,
-      # never back to GitHub, so the index stays out of the repository history.
-      - name: Make the deploy commit
-        run: |
-          git config user.name "GitHub Actions"
-          git config user.email "actions@github.com"
-          git checkout --orphan beamup-deploy
-          git add --force data/index.json.gz
-          git commit -q -m "Deploy ${GITHUB_SHA::7} with the latest index"
+      # Uploads the code plus data/index.json.gz (see .vercelignore); the index
+      # never enters the repository history.
+      - name: Deploy to Vercel
+        run: npx --yes vercel@68 deploy --prod --yes --project "$VERCEL_PROJECT" --create-if-missing --token "$VERCEL_TOKEN"
 
-      - name: Deploy
-        uses: Stremio/beamup-deploy-action@76fe4d33120685ad4decc61ae8480fa7dbeb0a60 # v1.0.1
-        with:
-          ssh_private_key: ${{ secrets.BEAMUP_SSH_KEY }}
-          beamup_host: a.baby-beamup.club
-          username_github: ${{ github.repository_owner }}
-          project_name: dhakaflix
-
-      - name: Install address
-        env:
-          OWNER: ${{ github.repository_owner }}
+      - name: Check the live addon and show the install address
         run: |
-          hash=$(printf '%s\n' "$OWNER" | tr '[:upper:]' '[:lower:]' | shasum -a 256 | cut -c1-12)
-          url="https://${hash}-dhakaflix.baby-beamup.club/manifest.json"
+          org=$(jq -r '.orgId // empty' .vercel/project.json 2>/dev/null || true)
+          team=""
+          case "$org" in team_*) team="?teamId=$org" ;; esac
+          domain=$(curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v9/projects/$VERCEL_PROJECT$team" \
+            | jq -r '[.alias[]?.domain, .targets.production.alias[]?] | map(select(. != null and endswith(".vercel.app"))) | unique | sort_by(length) | .[0] // empty')
+          if [ -z "$domain" ]; then
+            echo "::error::Deployed, but could not find the production domain. See the project's Domains page on vercel.com."
+            exit 1
+          fi
+          url="https://$domain/manifest.json"
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url") && [ "$code" = 200 ] && break
+            sleep 10
+          done
+          if [ "$code" != 200 ]; then
+            echo "::error::$url answered HTTP $code"
+            exit 1
+          fi
           echo "Install in Stremio: $url"
           echo "### Install in Stremio: $url" >> "$GITHUB_STEP_SUMMARY"

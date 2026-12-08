@@ -9,7 +9,7 @@ const { Store } = require('./src/store');
 const { createAddon } = require('./src/addon');
 
 const wantTunnel = process.argv.includes('--tunnel') || process.env.TUNNEL === '1';
-// Hosted copies (Beamup) can't reach DhakaFlix: they only serve the index they were deployed with.
+// A copy without DhakaFlix access (e.g. on a server) can serve a saved index without crawling.
 const noCrawl = process.argv.includes('--no-crawl') || process.env.CRAWL === '0';
 
 function lanAddresses() {
